@@ -1058,6 +1058,119 @@ git push origin main
 
 > The credentials are still visible in older commits in history. To erase them from all history, use `git filter-repo` (advanced tool, beyond this guide). Rotate the credentials immediately after a mistake like this.
 
+### Remove a File From the Entire Git History
+
+**Scenario:** A file containing credentials was committed and pushed to GitHub. `git rm --cached` followed by a normal commit stops tracking the file in the latest version, but the old commits still contain it. To remove the file from the repository's reachable history, you must **rewrite history**.
+
+> **Security first:** Rotate or revoke the exposed credential immediately. History cleanup does not make a leaked password safe again. Also, coordinate with anyone using the repository: rewriting a shared branch changes commit hashes and requires collaborators to resynchronize.
+
+#### Before Rewriting History
+
+```bash
+# 1. Make sure there are no uncommitted changes
+git status
+
+# 2. Keep a backup outside the repository (do not push it)
+# For example, create a bundle in the parent directory:
+git bundle create ../repository-before-cleanup.bundle --all
+
+# 3. Confirm the file's history
+git log --all --oneline -- path/to/secret-file
+```
+
+The examples below remove `Assignments/EmployeeManagementSystem/src/main/resources/db.properties`. Run them from the repository root and replace the path with the exact path of your sensitive file.
+
+#### Method 1 — git-filter-repo (Recommended)
+
+`git-filter-repo` is the modern, recommended tool for rewriting repository history. It is generally faster and safer than `git filter-branch`, and provides clearer safeguards.
+
+Install `git-filter-repo` first using its official installation instructions. Then run:
+
+```bash
+# Remove this path from every rewritten commit
+git filter-repo --path Assignments/EmployeeManagementSystem/src/main/resources/db.properties --invert-paths
+```
+
+- `--path` selects the path to remove.
+- `--invert-paths` means keep everything except that path.
+- The command rewrites affected commits, so their hashes change.
+
+**Important:** `git-filter-repo` may remove the `origin` remote as a safety measure. Check it afterwards:
+
+```bash
+git remote -v
+
+# If origin is missing, add it again
+git remote add origin https://github.com/yourname/repository.git
+```
+
+Verify the result and update the remote branch:
+
+```bash
+# No output means the path is absent from the reachable history checked
+git log --all --oneline -- path/to/secret-file
+
+# Check that the file is not in the latest tree
+git ls-tree -r HEAD --name-only
+
+# Rewrite the remote branch (coordinate first if it is shared)
+git push --force-with-lease origin main
+```
+
+If the repository has other branches or tags containing the file, make sure those refs are included in the rewrite and update the corresponding remote refs too. Removing the file from only `main` does not clean other branches or tags.
+
+#### Method 2 — git-filter-branch (Legacy Alternative)
+
+`git filter-branch` is built into Git, so it can be used when `git-filter-repo` is unavailable. However, it is deprecated and has known pitfalls; prefer `git-filter-repo` for new work.
+
+```bash
+# Rewrite main, removing the path from each commit
+git filter-branch --force --index-filter 'git rm --cached --ignore-unmatch path/to/secret-file' --prune-empty --tag-name-filter cat -- main
+```
+
+What the options mean:
+
+- `--force` allows the rewrite to run when filter-branch backup refs already exist.
+- `--index-filter` changes each commit's index without checking out every file.
+- `git rm --cached --ignore-unmatch` removes the path from the commit while leaving your working copy alone.
+- `--prune-empty` removes commits that become empty after the file is removed.
+- `--tag-name-filter cat` keeps tag names while updating tags that point to rewritten commits.
+- `-- main` limits this example to the `main` branch.
+
+`filter-branch` keeps backup refs under `refs/original/`. After verifying the rewritten branch, remove those refs and expire old reflog entries so the old commits can be pruned:
+
+```bash
+# Remove filter-branch's backup refs
+git for-each-ref --format="%(refname)" refs/original/ | while read ref; do
+    git update-ref -d "$ref"
+done
+
+# Remove old reflog entries and prune unreachable objects
+git reflog expire --expire=now --all
+git gc --prune=now
+
+# Update GitHub with the rewritten branch
+git push --force-with-lease origin main
+```
+
+If you created a local backup branch or tag inside the repository, it still points to the old history. Remove that reference after you are certain you no longer need it; otherwise, `git log --all` may still find the old file. Keep any backup bundle outside the repository and never push it.
+
+#### Final Verification
+
+```bash
+# Check all locally reachable branches and tags
+git log --all --oneline -- path/to/secret-file
+
+# Fetch the remote's updated refs, then check again
+git fetch --prune origin
+git log --all --oneline -- path/to/secret-file
+```
+
+No output means the path is absent from the history reachable through the refs checked. Also inspect the repository on the hosting service. Old clones, forks, cached views, or other refs may still retain the original commit, so credential rotation remains essential.
+
+> **Remember:** `git rm --cached` removes a file from the current tracked tree. `git-filter-repo` or `git filter-branch` rewrites history to remove it from earlier commits. Rewriting history changes commit hashes and normally requires a coordinated force push.
+
+
 ### Remove a Directory
 
 ```bash
