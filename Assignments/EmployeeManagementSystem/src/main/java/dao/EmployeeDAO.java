@@ -1,6 +1,7 @@
 package dao;
 
 import config.DatabaseConnection;
+import dto.EmployeeDepartmentDTO;
 import model.Employee;
 
 import java.io.IOException;
@@ -143,5 +144,29 @@ public class EmployeeDAO {
             System.err.println("Database operation Failed: " + e.getMessage());
         }
         return rowsDeleted > 0;
+    }
+
+    public List<EmployeeDepartmentDTO> getEmployeeDepartmentDetails(){
+        DatabaseConnection databaseConnection = new DatabaseConnection();
+        List<EmployeeDepartmentDTO> employeeSalaryDepartment = new ArrayList<>();
+        String sql = "SELECT d.department_name, e.employee_name, e.salary FROM employees e INNER JOIN departments d WHERE ON e.department_id = d.department_id;";
+
+        try(Connection conn = databaseConnection.createDatabaseConnection();
+            PreparedStatement pstmt = conn.prepareStatement(sql)){
+
+            try(ResultSet rs = pstmt.executeQuery()){
+                while(rs.next()){
+                    String departmentName = rs.getString("department_name");
+                    String employeeName = rs.getString("employee_name");
+                    BigDecimal salary = rs.getBigDecimal("salary");
+
+                    employeeSalaryDepartment.add(new EmployeeDepartmentDTO(departmentName, employeeName, salary));
+                }
+            }
+        }
+        catch (SQLException | IOException e) {
+            System.err.println("Database operation Failed: " + e.getMessage());
+        }
+        return employeeSalaryDepartment;
     }
 }
