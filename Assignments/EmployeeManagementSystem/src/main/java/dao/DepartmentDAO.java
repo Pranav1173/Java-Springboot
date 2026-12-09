@@ -20,17 +20,17 @@ public class DepartmentDAO {
         List<Department> departments = new ArrayList<>();
         DatabaseConnection connection = new DatabaseConnection();
 
-        String sql = "SELECT department_id, department_name, location FROM department";
-        try(Connection conn = connection.createDatabaseConnection();
-            PreparedStatement pstmt = conn.prepareStatement(sql)){
-            try(ResultSet rs = pstmt.executeQuery()) {
-                while (rs.next()) {
-                    int departmentId = rs.getInt("department_id");
-                    String departmentName = rs.getString("department_name");
-                    String location = rs.getString("location");
+        String sql = "SELECT department_id, department_name, location FROM departments";
+        try (Connection conn = connection.createDatabaseConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
 
-                    departments.add(new Department(departmentId, departmentName, location));
-                }
+            while (rs.next()) {
+                int departmentId = rs.getInt("department_id");
+                String departmentName = rs.getString("department_name");
+                String location = rs.getString("location");
+
+                departments.add(new Department(departmentId, departmentName, location));
             }
 
         } catch (SQLException | IOException e) {
@@ -39,15 +39,17 @@ public class DepartmentDAO {
         return departments;
     }
 
-    public List<Employee> getEmployeesByDepartmentId(int departmentId){
+    public List<Employee> getEmployeesByDepartmentId(int departmentId) {
         List<Employee> employees = new ArrayList<>();
         DatabaseConnection connection = new DatabaseConnection();
-        String sql = "SELECT employee_id, employee_name, email, salary, department_id, joining_date FROM employee WHERE department_id = ?";
+        String sql = "SELECT employee_id, employee_name, email, salary, department_id, joining_date " +
+                "FROM employees WHERE department_id = ?";
 
-        try(Connection conn = connection.createDatabaseConnection();
-            PreparedStatement pstmt = conn.prepareStatement(sql)){
+        try (Connection conn = connection.createDatabaseConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setInt(1, departmentId);
-            try(ResultSet rs = pstmt.executeQuery()) {
+
+            try (ResultSet rs = pstmt.executeQuery()) {
                 while (rs.next()) {
                     int employeeId = rs.getInt("employee_id");
                     String employeeName = rs.getString("employee_name");
@@ -57,41 +59,41 @@ public class DepartmentDAO {
                     java.sql.Date sqlDate = rs.getDate("joining_date");
                     LocalDate joiningDate = sqlDate != null ? sqlDate.toLocalDate() : null;
 
-                    employees.add(new Employee(employeeId, employeeName, email, salary, employeeDepartmentId, joiningDate));
-
+                    employees.add(new Employee(employeeId, employeeName, email, salary,
+                            employeeDepartmentId, joiningDate));
                 }
             }
 
-        }catch (SQLException | IOException e) {
+        } catch (SQLException | IOException e) {
             System.err.println("Error while retrieving employees by department ID: " + e.getMessage());
         }
         return employees;
     }
 
-    public List<DepartmentPayrollDTO> getDepartmentPayrollReport(){
+    public List<DepartmentPayrollDTO> getDepartmentPayrollReport() {
         List<DepartmentPayrollDTO> departmentPayrolls = new ArrayList<>();
         DatabaseConnection connection = new DatabaseConnection();
         String sql = "SELECT d.department_name, COUNT(e.employee_id) AS no_of_employees, " +
                 "SUM(e.salary) AS total_salary_exp, AVG(e.salary) AS avg_salary " +
-                "FROM department AS d " +
-                "LEFT JOIN employee AS e " +
+                "FROM departments AS d " +
+                "LEFT JOIN employees AS e " +
                 "ON d.department_id = e.department_id " +
                 "GROUP BY d.department_id, d.department_name";
 
-        try(Connection conn = connection.createDatabaseConnection();
-            PreparedStatement pstmt = conn.prepareStatement(sql)){
-            try(ResultSet rs = pstmt.executeQuery()){
-                while (rs.next()) {
-                    String departmentName = rs.getString("department_name");
-                    int noOfEmployees = rs.getInt("no_of_employees");
-                    BigDecimal totalSalaryExp = rs.getBigDecimal("total_salary_exp");
-                    BigDecimal avgSalary = rs.getBigDecimal("avg_salary");
+        try (Connection conn = connection.createDatabaseConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
 
-                    departmentPayrolls.add(new DepartmentPayrollDTO(departmentName, noOfEmployees, totalSalaryExp, avgSalary));
-                }
+            while (rs.next()) {
+                String departmentName = rs.getString("department_name");
+                int noOfEmployees = rs.getInt("no_of_employees");
+                BigDecimal totalSalaryExp = rs.getBigDecimal("total_salary_exp");
+                BigDecimal avgSalary = rs.getBigDecimal("avg_salary");
+
+                departmentPayrolls.add(new DepartmentPayrollDTO(departmentName, noOfEmployees,
+                        totalSalaryExp, avgSalary));
             }
-        }
-        catch (SQLException | IOException e) {
+        } catch (SQLException | IOException e) {
             System.err.println("Error while retrieving departments payroll report: " + e.getMessage());
         }
         return departmentPayrolls;
